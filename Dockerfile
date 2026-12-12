@@ -21,7 +21,7 @@ RUN case "$TARGETARCH" in \
       *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
     esac
 
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
 COPY docker/nmtcpp-binding-stub.js /tmp/nmtcpp-binding-stub.js
 RUN KEEP="$(cat /tmp/keep-arch)" \
   && npm ci --omit=dev \

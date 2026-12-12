@@ -54,7 +54,7 @@ npm install
 npm start          # → http://localhost:5173
 ```
 
-The UI is usable immediately. On first launch Stash downloads ~1.3 GB of default model weights in the background (progress bar in the UI); AI classification and Ask mode switch on automatically at **Ready**.
+The UI is usable immediately. On first launch Stash downloads ~1.7 GB of default model weights in the background (progress bar in the UI); AI classification and Ask mode switch on automatically at **Ready**.
 
 ### Run with Docker (Raspberry Pi / arm64)
 
@@ -82,11 +82,13 @@ Everything is configurable from the **Settings** tab — pick per role, watch it
 
 | Role | Default | Raspberry Pi pick | Apple Silicon pick |
 |---|---|---|---|
-| **Language** — classifies & answers | Qwen3 1.7B | Qwen3 0.6B / Llama 3.2 1B | Qwen3 4B |
-| **Embedding** — semantic search | EmbeddingGemma Q8 | EmbeddingGemma Q4 | GTE Large |
-| **Vision** — image captions | Qwen3-VL 2B | SmolVLM2 0.5B | Qwen3-VL 2B |
+| **Language** — classifies & answers | Qwen3.5 2B (MTP) | Qwen3.5 0.8B (MTP) | Qwen3.5 4B (MTP) |
+| **Embedding** — semantic search | EmbeddingGemma Q8 | EmbeddingGemma Q4 | EmbeddingGemma 2 |
+| **Vision** — image captions | Qwen3.5 2B Vision | VisionPsy Nano Flash | Qwen3.5 2B Vision |
 
-Rule of thumb: on a Pi, the starred Pi trio is ~1.5 GB total and keeps everything responsive; on an M-series Mac the defaults are near-instant and the 4B language model is a free quality upgrade.
+The Qwen3.5 language models ship a multi-token-prediction (MTP) head, and Stash turns on speculative decoding for them (`specType: 'draft-mtp'`): several tokens are drafted per step and verified, so answers are identical to plain decoding but arrive faster. The older Qwen3, Llama 3.2, SmolVLM2, Qwen3-VL and GTE presets are still listed.
+
+Rule of thumb: on a Pi, the starred Pi trio is ~1.4 GB total and keeps everything responsive; on an M-series Mac the defaults are near-instant and the 4B language model is a free quality upgrade.
 
 **What to expect on small hardware:** a Raspberry Pi 5 produces a few tokens per second — fine for short answers, not a chat firehose. 8 GB RAM recommended (4 GB works if you skip images).
 
@@ -115,8 +117,8 @@ Stash is a deliberately small showcase of [`@qvac/sdk`](https://github.com/tethe
 
 | SDK API | Used for |
 |---|---|
-| `loadModel({ modelSrc, modelType, onProgress })` | Loads the three models from the QVAC registry with live download progress; the vision model adds `projectionModelSrc` for its mmproj and loads lazily on first image |
-| `completion({ modelId, history, responseFormat })` | Classification uses `responseFormat: { type: 'json_schema' }` — the LLM's output is **grammar-constrained to a JSON schema**, so parsing never fails. Vision calls attach the saved file via `attachments: [{ path }]` |
+| `loadModel({ modelSrc, modelType, modelConfig, onProgress })` | Loads the three models from the QVAC registry with live download progress; MTP language models get `specType: 'draft-mtp'`, and the vision model adds `projectionModelSrc` for its mmproj and loads lazily on first image |
+| `completion({ modelId, history, responseFormat })` | Classification uses `responseFormat: { type: 'json_schema', jsonSchema }` — the LLM's output is **grammar-constrained to a JSON schema**, so parsing never fails. Vision calls pass the saved file as a content part: `{ type: 'media', path }` |
 | `embed({ modelId, text })` | Embeds every saved item and every question |
 | `unloadModel` / `close` | Idle vision unload + clean shutdown |
 
