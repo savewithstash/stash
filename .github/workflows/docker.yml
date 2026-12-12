@@ -5,7 +5,7 @@ name: Build & publish Docker image
 # x86 runner first — this is the check we cannot do on Apple Silicon, where
 # Rosetta only emulates SSE4.2 and the AVX2 llama.cpp kernels SIGILL.
 #
-# Trigger: push a version tag (e.g. `git tag v1.0.1 && git push --tags`),
+# Trigger: push a version tag (e.g. `git tag v1.1.0 && git push --tags`),
 # or run manually from the Actions tab with an explicit version.
 
 on:
@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Image version (no leading v), e.g. 1.0.1'
+        description: 'Image version (no leading v), e.g. 1.1.0'
         required: true
 
 env:
@@ -54,14 +54,30 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: ${{ env.IMAGE }}:smoketest-amd64
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Release builds never reuse layers: base image and the apt layer
+          # (ca-certificates, security updates) must be current.
+          pull: true
+          no-cache: true
+
+      - name: Verify Node.js and CA store are patched
+        run: |
+          docker run --rm --entrypoint sh "$IMAGE:smoketest-amd64" -c '
+            set -e
+            echo "node $(node --version)"
+            # October 2026 Node.js security release: 22.23.4+ on the 22 line.
+            node -e "const [a,b,c]=process.versions.node.split(\".\").map(Number); process.exit(a>22||(a===22&&(b>23||(b===23&&c>=4)))?0:1)" \
+              || { echo "::error::Node $(node --version) predates the Oct 2026 security release"; exit 1; }
+            # eMudhra emSign ECC Root CA - G3 must not be trusted.
+            n=$(grep -c MIICTjCCAdOgAwIBAgIKPPYHqWhwDtqLhDAKBggqhkjOPQQDAzBr /etc/ssl/certs/ca-certificates.crt || true)
+            [ "$n" = 0 ] || { echo "::error::system CA store still trusts emSign roots"; exit 1; }
+            echo "ca-certificates $(dpkg-query -W -f="\${Version}" ca-certificates)"
+          '
 
       - name: Smoke-test amd64 (worker must load a model without SIGILL)
         run: |
           docker run -d --name stash -p 5173:5173 -e PORT=5173 "$IMAGE:smoketest-amd64"
           echo "Waiting for QVAC worker to load the embedding model on native x86…"
-          for i in $(seq 1 60); do
+          for i in $(seq 1 120); do   # first boot downloads ~1.7 GB of models
             if ! docker ps --filter name=stash --format '{{.Status}}' | grep -q Up; then
               echo "::error::container exited unexpectedly"; docker logs stash; exit 1
             fi
@@ -88,8 +104,10 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:${{ steps.ver.outputs.version }}
             ${{ env.IMAGE }}:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Release builds never reuse layers: base image and the apt layer
+          # (ca-certificates, security updates) must be current.
+          pull: true
+          no-cache: true
 
       - name: Summary
         run: |
