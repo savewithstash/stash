@@ -1,14 +1,24 @@
 # AI Notes — multi-arch image (build with --platform linux/arm64 for Raspberry Pi / umbrelOS)
-FROM node:22-bookworm-slim
+#
+# Node is pinned to an exact patch release so security fixes are explicit:
+# 22.24.0 includes the October 2026 Node.js security release (>= 22.23.4) and
+# a root store without eMudhra's compromised emSign roots. Bump deliberately.
+FROM node:22.24.0-bookworm-slim
 
 # Runtime libs needed by the QVAC native addons (worker runs on Bare):
-#   libgomp1   — llama.cpp prebuilds (OpenMP)
-#   libatomic1 — rocksdb-native
-#   libssl3    — Bare runtime TLS (model downloads)
-#   libvulkan1 — llama.cpp Vulkan GPU backend (loadable even if unused)
+#   libgomp1        — llama.cpp prebuilds (OpenMP)
+#   libatomic1      — rocksdb-native
+#   libssl3         — Bare runtime TLS (model downloads)
+#   libvulkan1      — llama.cpp Vulkan GPU backend (loadable even if unused)
+#   ca-certificates — system CA bundle; installed/upgraded on every build so
+#                     distro revocations (e.g. Debian 20250419~deb12u2, which
+#                     drops the emSign roots) land in the image. Build releases
+#                     with --pull --no-cache so this layer is never reused.
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends libgomp1 libatomic1 libssl3 libvulkan1 \
-  && rm -rf /var/lib/apt/lists/*
+  && apt-get install -y --no-install-recommends ca-certificates libgomp1 libatomic1 libssl3 libvulkan1 \
+  && apt-get upgrade -y --no-install-recommends \
+  && rm -rf /var/lib/apt/lists/* \
+  && test "$(grep -c MIICTjCCAdOgAwIBAgIKPPYHqWhwDtqLhDAKBggqhkjOPQQDAzBr /etc/ssl/certs/ca-certificates.crt)" = 0
 
 WORKDIR /app
 
